@@ -101,4 +101,44 @@ render();
    col.onSnapshot(s=>{months={};s.docs.forEach(d=>months[d.id]=d.data().items||[]);ready=true;if($('msg').textContent==='Memuat data…')say('');render()},()=>{ready=false;say('Data tidak bisa dimuat. Buka ulang halaman.')});return}}
  local();
 })();
-</script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')</script></body></html>
+</script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')</script><script>
+(()=>{
+const get=(k,v)=>{try{return JSON.parse(localStorage.getItem(k))??v}catch(e){return v}};
+const put=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
+const btn=document.createElement('button');btn.textContent='☁ Atur penyimpanan online';btn.style.marginTop='16px';
+document.querySelector('main').append(btn);
+let cfg=get('safaCfg',null),busy=false;
+async function sync(){
+ if(!cfg||busy)return;busy=true;
+ const ops=get('safaQ',[]);
+ try{
+  const r=await(await fetch(cfg.url,{method:'POST',body:JSON.stringify({pin:cfg.pin,ops})})).json();
+  if(r.error)throw new Error(r.error);
+  const rest=get('safaQ',[]).slice(ops.length);
+  if(!rest.length){const m={};r.items.forEach(i=>(m['m-'+i.d.slice(0,7)]??=[]).push(i));months=m;put('safa',m);render()}
+  put('safaQ',rest);say(rest.length?'Mengirim data…':'Tersimpan online.');
+  busy=false;if(rest.length)sync();
+ }catch(e){busy=false;say('Belum tersimpan online ('+e.message+'). Data aman di HP, akan dikirim lagi.')}
+}
+function online(){
+ col={doc:k=>({set:async({items})=>{
+  const all=get('safa',{}),prev=all[k]||[],q=get('safaQ',[]);
+  items.filter(i=>!prev.some(p=>p.id===i.id)).forEach(item=>q.push({id:item.id,item}));
+  prev.filter(p=>!items.some(i=>i.id===p.id)).forEach(p=>q.push({id:p.id,del:true}));
+  all[k]=items;put('safa',all);put('safaQ',q);setTimeout(sync,300);
+ }})};
+}
+btn.onclick=()=>{
+ const url=(prompt('Tempel URL Web App (berakhiran /exec)',cfg?.url||'')||'').trim();
+ if(!url.startsWith('https://script.google.com/'))return say('URL tidak sesuai.');
+ const pin=prompt('Masukkan PIN');if(!pin)return;
+ cfg={url,pin};put('safaCfg',cfg);
+ put('safaQ',[...get('safaQ',[]),...Object.values(get('safa',{})).flat().map(item=>({id:item.id,item}))]);
+ online();sync();
+};
+if(cfg){online();sync()}
+addEventListener('online',sync);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
+})();
+</script>
+</body></html>
