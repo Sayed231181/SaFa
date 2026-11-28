@@ -151,9 +151,14 @@ function readReceipt(text){
  const lines=text.split('\n').map(s=>s.trim()).filter(Boolean);
  const amount=l=>{const m=l.replace(/[.,]00(?!\d)/g,'').match(/\d{1,3}(?:[.,] ?\d{3})+|\d{3,}/g);return m?num(m[m.length-1]):0};
  const pick=re=>lines.filter(l=>re.test(l)&&!/sub\s*-?total|total\s*(item|qty|disc|diskon|hemat)|kembali/i.test(l)).map(amount).filter(Boolean);
- let c=pick(/grand\s*total|total|jumlah/i);if(!c.length)c=pick(/rp/i);
- const name=lines.find(l=>(l.match(/[a-z]/gi)||[]).length>=4)||'';
- return{t:name?'Struk '+name.slice(0,40):'',n:c.length?c[c.length-1]:0};
+ let c=pick(/grand\s*total|t[o0]ta[l1i]|jumlah|nominal|bayar/i);if(!c.length)c=pick(/r[p9]/i);
+ if(!c.length){const f=(text.replace(/[.,]00(?!\d)/g,'').match(/\b\d{1,3}(?:[.,]\d{3})+\b/g)||[]).map(num);if(f.length)c=[Math.max(...f)]}
+ const name=lines.find(l=>/[a-z]{4}/i.test(l))||'';
+ return{t:name?'Struk '+name.replace(/[^a-z0-9 ]/gi,'').trim().slice(0,40):'Struk',n:c.length?c[c.length-1]:0};
+}
+async function sharpen(file){
+ const b=await createImageBitmap(file),k=1800/Math.max(b.width,b.height),c=document.createElement('canvas');
+ c.width=b.width*k;c.height=b.height*k;const x=c.getContext('2d');x.filter='grayscale(1) contrast(1.6)';x.drawImage(b,0,0,c.width,c.height);return c;
 }
 const load=()=>window.Tesseract?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';s.onload=ok;s.onerror=()=>{s.remove();no()};document.head.append(s)});
 btn.onclick=()=>input.click();
@@ -163,7 +168,7 @@ input.onchange=async()=>{
  let worker;
  try{
   await load();worker=await Tesseract.createWorker('ind');
-  const p=readReceipt((await worker.recognize(file)).data.text);
+  const p=readReceipt((await worker.recognize(await sharpen(file))).data.text);
   $('teks').value='';$('ket').value=p.t;$('jml').value=p.n?p.n.toLocaleString('id-ID'):'';
   say(p.n?'Cek nama dan jumlahnya, lalu tekan Simpan pengeluaran.':'Total tidak terbaca. Isi jumlahnya sendiri atau foto ulang.');
  }catch(e){say('Gagal membaca foto. Periksa internet lalu coba lagi.')}
