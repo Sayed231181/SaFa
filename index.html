@@ -38,7 +38,7 @@ function render(){
  $('rows').textContent='';$('tops').textContent='';
  const del=x=>{const b=document.createElement('button');b.textContent='✕';b.setAttribute('aria-label','Hapus');b.style.background='#a4232b';b.onclick=()=>{if(b.textContent==='✕'){b.textContent='Yakin?';return}change(x.d,a=>a.filter(i=>i.id!==x.id))};return b};
  const date=d=>d.split('-').reverse().join('/');
- out.sort((a,b)=>a.d.localeCompare(b.d)).forEach(x=>{const r=$('rows').insertRow();[date(x.d),x.t,rp(x.n)].forEach((v,i)=>{const c=r.insertCell();c.textContent=v;if(i===2)c.className='n'});r.insertCell().append(del(x))});
+ out.sort((a,b)=>a.d.localeCompare(b.d)).reverse().forEach(x=>{const r=$('rows').insertRow();[date(x.d),x.t,rp(x.n)].forEach((v,i)=>{const c=r.insertCell();c.textContent=v;if(i===2)c.className='n'});r.insertCell().append(del(x))});
  if(!out.length){const c=$('rows').insertRow().insertCell();c.colSpan=4;c.textContent='Belum ada pengeluaran di bulan ini.'}
  cur.filter(x=>x.top).forEach(x=>{const p=document.createElement('div');p.className='row';const s=document.createElement('span');s.textContent=date(x.d)+' saldo masuk '+rp(x.n);p.append(s,del(x));$('tops').append(p)});
 }
