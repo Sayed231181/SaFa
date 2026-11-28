@@ -23,7 +23,7 @@ table{width:100%;border-collapse:collapse;margin-top:8px;font-size:14px}th,td{bo
 <div class="row"><input id="ket" placeholder="Transaksi" aria-label="Transaksi"><input id="jml" inputmode="numeric" placeholder="Jumlah (Rp)" aria-label="Jumlah"></div>
 <div class="row"><button id="save" style="flex:1">Simpan pengeluaran</button></div><div id="msg" role="status">Memuat data…</div></section>
 <table><thead><tr><th>Tanggal</th><th>Transaksi</th><th class="n">Jumlah</th><th>✕</th></tr></thead><tbody id="rows"></tbody><tfoot><tr><th colspan="2">Total</th><th class="n" id="foot"></th><th></th></tr></tfoot></table>
-</main><script>
+<p style="font-size:13px;opacity:.7">Versi 6</p></main><script>
 const $=i=>document.getElementById(i),rp=n=>(n<0?'-':'')+'Rp'+Math.abs(n).toLocaleString('id-ID'),say=t=>$('msg').textContent=t;
 const now=new Date(),names='Januari Februari Maret April Mei Juni Juli Agustus September Oktober November Desember'.split(' ');
 names.forEach((n,i)=>$('bln').add(new Option(n,i+1)));for(let y=2025;y<=2040;y++)$('thn').add(new Option(y,y));
@@ -38,7 +38,7 @@ function render(){
  $('rows').textContent='';$('tops').textContent='';
  const del=x=>{const b=document.createElement('button');b.textContent='✕';b.setAttribute('aria-label','Hapus');b.style.background='#a4232b';b.onclick=()=>{if(b.textContent==='✕'){b.textContent='Yakin?';return}change(x.d,a=>a.filter(i=>i.id!==x.id))};return b};
  const date=d=>d.split('-').reverse().join('/');
- out.sort((a,b)=>a.d.localeCompare(b.d)).reverse().forEach(x=>{const r=$('rows').insertRow();[date(x.d),x.t,rp(x.n)].forEach((v,i)=>{const c=r.insertCell();c.textContent=v;if(i===2)c.className='n'});r.insertCell().append(del(x))});
+ out.sort((a,b)=>b.d.localeCompare(a.d)||parseInt(b.id)-parseInt(a.id)).forEach(x=>{const r=$('rows').insertRow();[date(x.d),x.t,rp(x.n)].forEach((v,i)=>{const c=r.insertCell();c.textContent=v;if(i===2)c.className='n'});r.insertCell().append(del(x))});
  if(!out.length){const c=$('rows').insertRow().insertCell();c.colSpan=4;c.textContent='Belum ada pengeluaran di bulan ini.'}
  cur.filter(x=>x.top).forEach(x=>{const p=document.createElement('div');p.className='row';const s=document.createElement('span');s.textContent=date(x.d)+' saldo masuk '+rp(x.n);p.append(s,del(x));$('tops').append(p)});
 }
@@ -175,6 +175,64 @@ input.onchange=async()=>{
  finally{if(worker)await worker.terminate();btn.disabled=false;input.value=''}
 };
 window.readReceipt=readReceipt;
+})();
+</script>
+<script>
+(()=>{
+const FC={apiKey:"AIzaSyBZv3Wkt4P1U8aPf_aDTUJjZPWxtKC_Pow",authDomain:"pmi-expedisi.firebaseapp.com",projectId:"pmi-expedisi",appId:"1:1070981364116:web:8eb433abff618986687781"};
+const el=(tag,text,props={})=>Object.assign(document.createElement(tag),{textContent:text||''},props);
+const get=(k,v)=>{try{return JSON.parse(localStorage.getItem(k))??v}catch(e){return v}};
+const box=el('section'),info=el('div'),list=el('div'),form=el('div'),toggle=el('button','🔗 Sambungkan PMI Expedisi');
+const email=el('input','',{type:'email',placeholder:'Email PMI Expedisi'}),pass=el('input','',{type:'password',placeholder:'Sandi'}),login=el('button','Masuk');
+form.className='row';form.style.flexDirection='column';form.hidden=true;form.append(email,pass,login);
+box.append(toggle,form,info,list);
+document.querySelector('header').after(box);
+let pending=[],user=null,stop=null,fb=null;
+const done=id=>get('safaTolak',[]).includes(id)||Object.values(months).flat().some(x=>x.src===id);
+function show(){
+ const wait=pending.filter(p=>!done(p.id));
+ list.textContent='';
+ if(user)info.textContent=wait.length?'🔔 '+wait.length+' pembayaran menunggu persetujuan':'PMI tersambung. Tidak ada pembayaran menunggu.';
+ document.title=(wait.length?'('+wait.length+') ':'')+'Laporan Harian SaFa';
+ wait.forEach(p=>{
+  const card=el('div'),row=el('div'),yes=el('button','Setujui'),no=el('button','Tolak');
+  const name='Hak Yed'+(p.nmp?' - '+p.nmp:'');
+  card.className='sum';card.style.display='block';row.className='row';no.style.background='#a4232b';
+  card.append(el('div',p.tgl.split('-').reverse().join('/')+' · '+name+' · '+rp(p.yed)),row);row.append(yes,no);list.append(card);
+  yes.onclick=async()=>{
+   if(done(p.id))return show();yes.disabled=true;
+   const item={id:p.ts+'-pmi-'+p.id,src:p.id,d:p.tgl,t:name,n:p.yed,top:false};
+   $('bln').value=+p.tgl.slice(5,7);$('thn').value=+p.tgl.slice(0,4);
+   if(await change(p.tgl,a=>[...a,item]))say('Disetujui dan dicatat.');
+   show();
+  };
+  no.onclick=()=>{if(no.textContent==='Tolak'){no.textContent='Yakin tolak?';return}localStorage.setItem('safaTolak',JSON.stringify([...get('safaTolak',[]),p.id]));show()};
+ });
+}
+const script=n=>new Promise((ok,no)=>{const s=el('script');s.src='https://www.gstatic.com/firebasejs/10.12.2/firebase-'+n+'-compat.js';s.onload=ok;s.onerror=()=>{s.remove();no(new Error('internet'))};document.head.append(s)});
+async function init(){
+ if(fb)return fb;
+ await script('app');await script('auth');await script('firestore');
+ fb=firebase.apps[0]||firebase.initializeApp(FC);
+ firebase.auth().onAuthStateChanged(u=>{
+  user=u;if(stop)stop();stop=null;pending=[];toggle.textContent=u?'Putuskan PMI Expedisi':'🔗 Sambungkan PMI Expedisi';
+  if(!u){info.textContent='';return show()}
+  form.hidden=true;
+  let since=get('safaSejak',0);
+  if(!since){since=new Date().setHours(0,0,0,0);localStorage.setItem('safaSejak',since)}
+  stop=firebase.firestore().collection('bayarT').where('ts','>=',since).onSnapshot(s=>{
+   pending=s.docs.map(d=>{const x=d.data();return{id:d.id,ts:x.ts,tgl:String(x.tgl),yed:+x.yed||0,nmp:x.nmp||''}}).filter(p=>p.yed>0&&/^\d{4}-\d\d-\d\d$/.test(p.tgl));show();
+  },e=>info.textContent='PMI gagal dimuat: '+e.code);
+ });
+ return fb;
+}
+const fail=e=>info.textContent='Gagal tersambung ke PMI: '+(e.code||e.message);
+toggle.onclick=async()=>{
+ try{await init();if(user)await firebase.auth().signOut();else form.hidden=!form.hidden;localStorage.setItem('safaPMI','1')}catch(e){fail(e)}
+};
+login.onclick=async()=>{try{await init();await firebase.auth().signInWithEmailAndPassword(email.value.trim(),pass.value);pass.value=''}catch(e){fail(e)}};
+const old=render;render=function(){old();show()};
+if(get('safaPMI',0))init().catch(fail);
 })();
 </script>
 </body></html>
