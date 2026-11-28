@@ -85,7 +85,7 @@ const heard=t=>{$('teks').value=t.replace(/[.!?]+$/,'');fill();};
 $('mic').onclick=()=>{
  if(dict){if(dict.active())dict.stop();else{said='';$('teks').value=$('ket').value=$('jml').value='';say('Silakan bicara…');dict.start({language:'id-ID'}).catch(()=>say(noMic))}return}
  const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R){say(noMic);return}
- rec=new R();rec.lang='id-ID';rec.onresult=e=>{heard(e.results[0][0].transcript);autoSave()};rec.onerror=()=>say(noMic);
+ rec=new R();rec.lang='id-ID';rec.onresult=e=>{heard(e.results[0][0].transcript);autoSave()};rec.onerror=e=>say(({'not-allowed':'Izin mikrofon ditolak. Izinkan mikrofon untuk situs ini di Chrome, lalu buka ulang.','service-not-allowed':'Layanan suara diblokir. Buka alamat ini langsung di Chrome.','no-speech':'Suara tidak terdengar. Tekan lagi dan bicara.','network':'Suara butuh internet. Periksa koneksi.','audio-capture':'Mikrofon tidak terbaca. Tutup aplikasi lain yang memakai mikrofon.'}[e.error]||noMic)+' ('+e.error+')');
  try{rec.start();say('Silakan bicara…')}catch(e){say(noMic)}
 };
 function local(){try{months=JSON.parse(localStorage.getItem('safa'))||{}}catch(e){}ready=true;say('Data disimpan di HP ini saja.');render()}
