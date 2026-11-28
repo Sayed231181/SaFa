@@ -23,7 +23,7 @@ table{width:100%;border-collapse:collapse;margin-top:8px;font-size:14px}th,td{bo
 <div class="row"><input id="ket" placeholder="Transaksi" aria-label="Transaksi"><input id="jml" inputmode="numeric" placeholder="Jumlah (Rp)" aria-label="Jumlah"></div>
 <div class="row"><button id="save" style="flex:1">Simpan pengeluaran</button></div><div id="msg" role="status">Memuat data…</div></section>
 <table><thead><tr><th>Tanggal</th><th>Transaksi</th><th class="n">Jumlah</th><th>✕</th></tr></thead><tbody id="rows"></tbody><tfoot><tr><th colspan="2">Total</th><th class="n" id="foot"></th><th></th></tr></tfoot></table>
-<p style="font-size:13px;opacity:.7">Versi 6</p></main><script>
+<p style="font-size:13px;opacity:.7">Versi 7</p></main><script>
 const $=i=>document.getElementById(i),rp=n=>(n<0?'-':'')+'Rp'+Math.abs(n).toLocaleString('id-ID'),say=t=>$('msg').textContent=t;
 const now=new Date(),names='Januari Februari Maret April Mei Juni Juli Agustus September Oktober November Desember'.split(' ');
 names.forEach((n,i)=>$('bln').add(new Option(n,i+1)));for(let y=2025;y<=2040;y++)$('thn').add(new Option(y,y));
@@ -188,7 +188,8 @@ form.className='row';form.style.flexDirection='column';form.hidden=true;form.app
 box.append(toggle,form,info,list);
 document.querySelector('header').after(box);
 let pending=[],user=null,stop=null,fb=null;
-const done=id=>get('safaTolak',[]).includes(id)||Object.values(months).flat().some(x=>x.src===id);
+const mark=id=>{const a=get('safaSetuju',[]);if(!a.includes(id))localStorage.setItem('safaSetuju',JSON.stringify([...a,id]))};
+const done=id=>{if(Object.values(months).flat().some(x=>x.src===id)){mark(id);return true}return get('safaTolak',[]).includes(id)||get('safaSetuju',[]).includes(id)};
 function show(){
  const wait=pending.filter(p=>!done(p.id));
  list.textContent='';
@@ -203,7 +204,7 @@ function show(){
    if(done(p.id))return show();yes.disabled=true;
    const item={id:p.ts+'-pmi-'+p.id,src:p.id,d:p.tgl,t:name,n:p.yed,top:false};
    $('bln').value=+p.tgl.slice(5,7);$('thn').value=+p.tgl.slice(0,4);
-   if(await change(p.tgl,a=>[...a,item]))say('Disetujui dan dicatat.');
+   if(await change(p.tgl,a=>[...a,item])){mark(p.id);say('Disetujui dan dicatat.')}
    show();
   };
   no.onclick=()=>{if(no.textContent==='Tolak'){no.textContent='Yakin tolak?';return}localStorage.setItem('safaTolak',JSON.stringify([...get('safaTolak',[]),p.id]));show()};
