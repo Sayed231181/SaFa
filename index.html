@@ -26,7 +26,7 @@ table{width:100%;border-collapse:collapse;margin-top:8px;font-size:14px}th,td{bo
 <div class="row"><select id="sumber" aria-label="Sumber dana"><option value="bsi">Dari REK BSI</option><option value="cash">Dari REK CASH</option></select></div>
 <div class="row"><button id="save" style="flex:1">Simpan pengeluaran</button></div><div id="msg" role="status">Memuat data…</div></section>
 <table><thead><tr><th>Tanggal</th><th>Transaksi</th><th class="n">Jumlah</th><th>✕</th></tr></thead><tbody id="rows"></tbody><tfoot><tr><th colspan="2">Total</th><th class="n" id="foot"></th><th></th></tr></tfoot></table>
-<p style="font-size:13px;opacity:.7">Versi 13</p></main><script>
+<p style="font-size:13px;opacity:.7">Versi 14</p></main><script>
 const $=i=>document.getElementById(i),rp=n=>(n<0?'-':'')+'Rp'+Math.abs(n).toLocaleString('id-ID'),say=t=>$('msg').textContent=t;
 const now=new Date(),names='Januari Februari Maret April Mei Juni Juli Agustus September Oktober November Desember'.split(' ');
 names.forEach((n,i)=>$('bln').add(new Option(n,i+1)));for(let y=2025;y<=2040;y++)$('thn').add(new Option(y,y));
@@ -225,8 +225,9 @@ async function init(){
  if(fb)return fb;
  await script('app');await script('auth');await script('firestore');
  fb=firebase.apps[0]||firebase.initializeApp(FC);
+ try{await firebase.firestore().enablePersistence()}catch(e){}
  firebase.auth().onAuthStateChanged(u=>{
-  user=u;if(stopST)stopST();stopST=null;$('taniSaldo').textContent='Belum terbaca';$('taniJam').textContent='';if(stopTani)stopTani();stopTani=null;taniList=[];if(stop)stop();stop=null;pending=[];if(stopSaldo)stopSaldo();stopSaldo=null;$('pmiSaldo').textContent='Belum terbaca';$('pmiJam').textContent='';toggle.textContent=u?'Putuskan PMI Expedisi':'🔗 Sambungkan PMI Expedisi';
+  user=u;if(stopSync)stopSync();stopSync=null;synced=false;if(col===adapter)col=null;lampu.textContent='';utama.hidden=true;if(u)startSync();if(stopST)stopST();stopST=null;$('taniSaldo').textContent='Belum terbaca';$('taniJam').textContent='';if(stopTani)stopTani();stopTani=null;taniList=[];if(stop)stop();stop=null;pending=[];if(stopSaldo)stopSaldo();stopSaldo=null;$('pmiSaldo').textContent='Belum terbaca';$('pmiJam').textContent='';toggle.textContent=u?'Putuskan PMI Expedisi':'🔗 Sambungkan PMI Expedisi';
   if(!u){info.textContent='';return show()}
   form.hidden=true;
   let since=get('safaSejak',0);
@@ -247,9 +248,41 @@ toggle.onclick=async()=>{
  try{await init();if(user)await firebase.auth().signOut();else form.hidden=!form.hidden;localStorage.setItem('safaPMI','1')}catch(e){fail(e)}
 };
 login.onclick=async()=>{try{await init();await firebase.auth().signInWithEmailAndPassword(email.value.trim(),pass.value);pass.value=''}catch(e){fail(e)}};
-let sent;const kirim=()=>{const pmi=get('safaSaldoPMI',null);if(!user||!ready||pmi===null)return;
+let synced=false,stopSync=null,cloud={};
+const dref=()=>firebase.firestore().collection('cfg').doc('safaData');
+const lampu=el('div'),utama=el('button','Ini HP utama: unggah datanya');utama.hidden=true;box.append(lampu,utama);
+const gagal=e=>lampu.textContent='Sinkron gagal: '+(e.code||e.message);
+const adapter={doc:k=>({set:async({items})=>{
+ const prev=Object.values(cloud).filter(x=>'m-'+x.d.slice(0,7)===k),ch={};
+ items.filter(i=>!cloud[i.id]).forEach(i=>{ch[i.id]=i;cloud[i.id]=i});
+ prev.filter(p=>!items.some(i=>i.id===p.id)).forEach(p=>{ch[p.id]=firebase.firestore.FieldValue.delete();delete cloud[p.id]});
+ localStorage.setItem('safa',JSON.stringify(months));
+ if(Object.keys(ch).length)dref().set({items:ch},{merge:true}).catch(gagal);
+}})};
+const keys=[['safaSetuju','ok'],['safaTolak','no']];
+let remote={ok:{},no:{}};
+const tanda=()=>{if(!synced)return;keys.forEach(([l,f])=>{const n={};get(l,[]).filter(i=>!remote[f][i]).forEach(i=>n[i]=remote[f][i]=true);if(Object.keys(n).length)dref().set({[f]:n},{merge:true}).catch(gagal)})};
+function startSync(){
+ stopSync=dref().onSnapshot({includeMetadataChanges:true},d=>{
+  if(!d.exists){if(!d.metadata.fromCache){utama.hidden=false;lampu.textContent='Sinkron belum aktif. Unggah dari HP utama saja.'}return}
+  utama.hidden=true;const x=d.data();
+  if(!localStorage.getItem('safaCadangan'))localStorage.setItem('safaCadangan',localStorage.getItem('safa')||'{}');
+  cloud={...(x.items||{})};const m={};Object.values(cloud).forEach(i=>(m['m-'+i.d.slice(0,7)]??=[]).push(i));
+  synced=true;col=adapter;months=m;localStorage.setItem('safa',JSON.stringify(m));
+  keys.forEach(([l,f])=>{remote[f]={...(x[f]||{})};localStorage.setItem(l,JSON.stringify([...new Set([...get(l,[]),...Object.keys(remote[f])])]))});
+  lampu.textContent=d.metadata.hasPendingWrites?'⏳ Menunggu terkirim…':d.metadata.fromCache?'Offline: data terakhir di HP ini.':'✅ Sinkron antar HP aktif.';
+  render();
+ },gagal);
+}
+utama.onclick=async()=>{
+ if(utama.textContent!=='Yakin? Tekan lagi'){utama.textContent='Yakin? Tekan lagi';return}
+ const items={};Object.values(months).flat().forEach(i=>items[i.id]=i);
+ const flag=l=>Object.fromEntries(get(l,[]).map(i=>[i,true]));
+ try{await firebase.firestore().runTransaction(async t=>{if(!(await t.get(dref())).exists)t.set(dref(),{items,ok:flag('safaSetuju'),no:flag('safaTolak')})})}catch(e){gagal(e)}
+};
+let sent;const kirim=()=>{const pmi=get('safaSaldoPMI',null);if(!user||!ready||!synced||pmi===null)return;
  const v=Object.values(months).flat().reduce((t,x)=>t+(x.top?x.n:-x.n),pmi);if(v===sent)return;sent=v;firebase.firestore().collection('cfg').doc('totalSafa').set({v,ts:Date.now()}).catch(()=>sent=null)};
-const old=render;render=function(){old();show();kirim()};
+const old=render;render=function(){old();show();tanda();kirim()};
 if(get('safaPMI',0))init().catch(fail);
 })();
 </script>
