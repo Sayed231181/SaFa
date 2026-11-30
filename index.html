@@ -25,8 +25,8 @@ table{width:100%;border-collapse:collapse;margin-top:8px;font-size:14px}th,td{bo
 <div class="row"><input id="ket" placeholder="Transaksi" aria-label="Transaksi"><input id="jml" inputmode="numeric" placeholder="Jumlah (Rp)" aria-label="Jumlah"></div>
 <div class="row"><select id="sumber" aria-label="Sumber dana"><option value="bsi">Dari REK BSI</option><option value="cash">Dari REK CASH</option></select></div>
 <div class="row"><button id="save" style="flex:1">Simpan pengeluaran</button></div><div id="msg" role="status">Memuat data…</div></section>
-<table><thead><tr><th>Tanggal</th><th>Transaksi</th><th class="n">Jumlah</th><th>✕</th></tr></thead><tbody id="rows"></tbody><tfoot><tr><th colspan="2">Total</th><th class="n" id="foot"></th><th></th></tr></tfoot></table>
-<p style="font-size:13px;opacity:.7">Versi 15</p></main><script>
+<table><thead><tr><th>Tanggal</th><th>Transaksi</th><th class="n">Jumlah</th><th>Aksi</th></tr></thead><tbody id="rows"></tbody><tfoot><tr><th colspan="2">Total</th><th class="n" id="foot"></th><th></th></tr></tfoot></table>
+<p style="font-size:13px;opacity:.7">Versi 16</p></main><script>
 const $=i=>document.getElementById(i),rp=n=>(n<0?'-':'')+'Rp'+Math.abs(n).toLocaleString('id-ID'),say=t=>$('msg').textContent=t;
 const now=new Date(),names='Januari Februari Maret April Mei Juni Juli Agustus September Oktober November Desember'.split(' ');
 names.forEach((n,i)=>$('bln').add(new Option(n,i+1)));for(let y=2025;y<=2040;y++)$('thn').add(new Option(y,y));
@@ -45,7 +45,10 @@ function render(){
  $('rows').textContent='';$('tops').textContent='';
  const del=x=>{const b=document.createElement('button');b.textContent='✕';b.setAttribute('aria-label','Hapus');b.style.background='#a4232b';b.onclick=()=>{if(b.textContent==='✕'){b.textContent='Yakin?';return}change(x.d,a=>a.filter(i=>i.id!==x.id))};return b};
  const date=d=>d.split('-').reverse().join('/');
- out.sort((a,b)=>b.d.localeCompare(a.d)||parseInt(b.id)-parseInt(a.id)).forEach(x=>{const r=$('rows').insertRow();[date(x.d),x.t+' ('+akun(x).toUpperCase()+')',rp(x.n)].forEach((v,i)=>{const c=r.insertCell();c.textContent=v;if(i===2)c.className='n'});r.insertCell().append(del(x));const w=x.sumber||(x.src?'pmi':'');if(w)r.style.background=w==='tani'?'#0f4d24':'#103a6b';if(x.n<0)r.cells[2].style.color='#ff9d2e'});
+ out.sort((a,b)=>b.d.localeCompare(a.d)||parseInt(b.id)-parseInt(a.id)).forEach(x=>{const r=$('rows').insertRow();[date(x.d),x.t+' ('+akun(x).toUpperCase()+')',rp(x.n)].forEach((v,i)=>{const c=r.insertCell();c.textContent=v;if(i===2)c.className='n'});const aksi=r.insertCell(),ed=document.createElement('button');ed.textContent='✎';ed.setAttribute('aria-label','Edit');ed.style.cssText='display:block;margin-bottom:6px';
+  ed.onclick=async()=>{const t=prompt('Nama transaksi',x.t);if(t===null)return;const j=prompt('Jumlah (Rp)',Math.abs(x.n).toLocaleString('id-ID'));if(j===null)return;const n=num(j);if(!t.trim()||!n){say('Nama dan jumlah harus diisi.');return}
+   if(await change(x.d,list=>list.map(i=>i.id===x.id?{...i,t:t.trim(),n:x.n<0?-n:n}:i)))say('Perubahan disimpan.')};
+  aksi.append(ed,del(x));const w=x.sumber||(x.src?'pmi':'');if(w)r.style.background=w==='tani'?'#0f4d24':'#103a6b';if(x.n<0)r.cells[2].style.color='#ff9d2e'});
  if(!out.length){const c=$('rows').insertRow().insertCell();c.colSpan=4;c.textContent='Belum ada pengeluaran di bulan ini.'}
  cur.filter(x=>x.top).forEach(x=>{const p=document.createElement('div');p.className='row';const s=document.createElement('span');s.textContent=date(x.d)+' saldo '+akun(x).toUpperCase()+(x.n<0?' dikurangi ':' masuk ')+rp(Math.abs(x.n));p.append(s,del(x));$('tops').append(p)});
 }
@@ -254,7 +257,7 @@ const lampu=el('div'),utama=el('button','Ini HP utama: unggah datanya');utama.hi
 const gagal=e=>lampu.textContent='Sinkron gagal: '+(e.code||e.message);
 const adapter={doc:k=>({set:async({items})=>{
  const prev=Object.values(cloud).filter(x=>'m-'+x.d.slice(0,7)===k),ch={};
- items.filter(i=>!cloud[i.id]).forEach(i=>{ch[i.id]=i;cloud[i.id]=i});
+ items.filter(i=>!cloud[i.id]||cloud[i.id].t!==i.t||cloud[i.id].n!==i.n).forEach(i=>{ch[i.id]=i;cloud[i.id]=i});
  prev.filter(p=>!items.some(i=>i.id===p.id)).forEach(p=>{ch[p.id]=firebase.firestore.FieldValue.delete();delete cloud[p.id]});
  localStorage.setItem('safa',JSON.stringify(months));
  if(Object.keys(ch).length)dref().set({items:ch},{merge:true}).catch(gagal);
@@ -268,7 +271,7 @@ function startSync(){
   utama.hidden=true;const x=d.data();
   if(!localStorage.getItem('safaCadangan'))localStorage.setItem('safaCadangan',localStorage.getItem('safa')||'{}');
   cloud={...(x.items||{})};const m={};Object.values(cloud).forEach(i=>(m['m-'+i.d.slice(0,7)]??=[]).push(i));
-  synced=true;col=adapter;months=m;localStorage.setItem('safa',JSON.stringify(m));
+  synced=true;col=adapter;if($('msg').textContent==='Data disimpan di HP ini saja.')say('');months=m;localStorage.setItem('safa',JSON.stringify(m));
   keys.forEach(([l,f])=>{remote[f]={...(x[f]||{})};localStorage.setItem(l,JSON.stringify([...new Set([...get(l,[]),...Object.keys(remote[f])])]))});
   lampu.textContent=d.metadata.hasPendingWrites?'⏳ Menunggu terkirim…':d.metadata.fromCache?'Offline: data terakhir di HP ini.':'✅ Sinkron antar HP aktif.';
   render();
