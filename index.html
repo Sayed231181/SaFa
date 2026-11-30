@@ -26,7 +26,7 @@ table{width:100%;border-collapse:collapse;margin-top:8px;font-size:14px}th,td{bo
 <div class="row"><select id="sumber" aria-label="Sumber dana"><option value="bsi">Dari REK BSI</option><option value="cash">Dari REK CASH</option></select></div>
 <div class="row"><button id="save" style="flex:1">Simpan pengeluaran</button></div><div id="msg" role="status">Memuat data…</div></section>
 <table><thead><tr><th>Tanggal</th><th>Transaksi</th><th class="n">Jumlah</th><th>✕</th></tr></thead><tbody id="rows"></tbody><tfoot><tr><th colspan="2">Total</th><th class="n" id="foot"></th><th></th></tr></tfoot></table>
-<p style="font-size:13px;opacity:.7">Versi 10</p></main><script>
+<p style="font-size:13px;opacity:.7">Versi 11</p></main><script>
 const $=i=>document.getElementById(i),rp=n=>(n<0?'-':'')+'Rp'+Math.abs(n).toLocaleString('id-ID'),say=t=>$('msg').textContent=t;
 const now=new Date(),names='Januari Februari Maret April Mei Juni Juli Agustus September Oktober November Desember'.split(' ');
 names.forEach((n,i)=>$('bln').add(new Option(n,i+1)));for(let y=2025;y<=2040;y++)$('thn').add(new Option(y,y));
@@ -45,7 +45,7 @@ function render(){
  $('rows').textContent='';$('tops').textContent='';
  const del=x=>{const b=document.createElement('button');b.textContent='✕';b.setAttribute('aria-label','Hapus');b.style.background='#a4232b';b.onclick=()=>{if(b.textContent==='✕'){b.textContent='Yakin?';return}change(x.d,a=>a.filter(i=>i.id!==x.id))};return b};
  const date=d=>d.split('-').reverse().join('/');
- out.sort((a,b)=>b.d.localeCompare(a.d)||parseInt(b.id)-parseInt(a.id)).forEach(x=>{const r=$('rows').insertRow();[date(x.d),x.t+' ('+akun(x).toUpperCase()+')',rp(x.n)].forEach((v,i)=>{const c=r.insertCell();c.textContent=v;if(i===2)c.className='n'});r.insertCell().append(del(x))});
+ out.sort((a,b)=>b.d.localeCompare(a.d)||parseInt(b.id)-parseInt(a.id)).forEach(x=>{const r=$('rows').insertRow();[date(x.d),x.t+' ('+akun(x).toUpperCase()+')',rp(x.n)].forEach((v,i)=>{const c=r.insertCell();c.textContent=v;if(i===2)c.className='n'});r.insertCell().append(del(x));const w=x.sumber||(x.src?'pmi':'');if(w)r.style.background=w==='tani'?'#0f4d24':'#103a6b';if(x.n<0)r.cells[2].style.color='#ff9d2e'});
  if(!out.length){const c=$('rows').insertRow().insertCell();c.colSpan=4;c.textContent='Belum ada pengeluaran di bulan ini.'}
  cur.filter(x=>x.top).forEach(x=>{const p=document.createElement('div');p.className='row';const s=document.createElement('span');s.textContent=date(x.d)+' saldo '+akun(x).toUpperCase()+' masuk '+rp(x.n);p.append(s,del(x));$('tops').append(p)});
 }
@@ -195,22 +195,22 @@ const email=el('input','',{type:'email',placeholder:'Email PMI Expedisi'}),pass=
 form.className='row';form.style.flexDirection='column';form.hidden=true;form.append(email,pass,login);
 box.append(toggle,form,info,list);
 document.querySelector('header').after(box);
-let pending=[],user=null,stop=null,stopSaldo=null,fb=null;
+let taniList=[],stopTani=null,pending=[],user=null,stop=null,stopSaldo=null,fb=null;
 const mark=id=>{const a=get('safaSetuju',[]);if(!a.includes(id))localStorage.setItem('safaSetuju',JSON.stringify([...a,id]))};
 const done=id=>{if(Object.values(months).flat().some(x=>x.src===id)){mark(id);return true}return get('safaTolak',[]).includes(id)||get('safaSetuju',[]).includes(id)};
 function show(){
- const wait=pending.filter(p=>!done(p.id));
+ const wait=[...pending,...taniList].filter(p=>!done(p.id));
  list.textContent='';
  if(user)info.textContent=wait.length?'🔔 '+wait.length+' pembayaran menunggu persetujuan':'PMI tersambung. Tidak ada pembayaran menunggu.';
  document.title=(wait.length?'('+wait.length+') ':'')+'Laporan Harian SaFa';
  wait.forEach(p=>{
   const card=el('div'),row=el('div'),yes=el('button','Setujui BSI'),yesC=el('button','Setujui Cash'),no=el('button','Tolak');
-  const name='Hak Yed'+(p.nmp?' - '+p.nmp:'');
+  const name=p.name||'Hak Yed'+(p.nmp?' - '+p.nmp:'');
   card.className='sum';card.style.display='block';row.className='row';no.style.background='#a4232b';
-  card.append(el('div',p.tgl.split('-').reverse().join('/')+' · '+name+' · '+rp(p.yed)),row);row.append(yes,yesC,no);list.append(card);
+  card.append(el('div',p.tgl.split('-').reverse().join('/')+' · '+name+(p.ket?' ('+p.ket+')':'')+' · '+rp(Math.abs(p.yed))),row);if(p.name){yes.textContent='Setujui';row.append(yes,no)}else row.append(yes,yesC,no);list.append(card);
   const setuju=async acc=>{
    if(done(p.id))return show();yes.disabled=yesC.disabled=true;
-   const item={id:p.ts+'-pmi-'+p.id,src:p.id,d:p.tgl,t:name,n:p.yed,top:false,acc};
+   const item={id:p.ts+'-pmi-'+p.id,src:p.id,d:p.tgl,t:name,n:p.yed,top:false,acc,sumber:p.name?'tani':'pmi'};
    $('bln').value=+p.tgl.slice(5,7);$('thn').value=+p.tgl.slice(0,4);
    if(await change(p.tgl,a=>[...a,item])){mark(p.id);say('Disetujui dan dicatat.')}
    show();
@@ -225,12 +225,15 @@ async function init(){
  await script('app');await script('auth');await script('firestore');
  fb=firebase.apps[0]||firebase.initializeApp(FC);
  firebase.auth().onAuthStateChanged(u=>{
-  user=u;if(stop)stop();stop=null;pending=[];if(stopSaldo)stopSaldo();stopSaldo=null;$('pmiSaldo').textContent='Belum terbaca';$('pmiJam').textContent='';toggle.textContent=u?'Putuskan PMI Expedisi':'🔗 Sambungkan PMI Expedisi';
+  user=u;if(stopTani)stopTani();stopTani=null;taniList=[];if(stop)stop();stop=null;pending=[];if(stopSaldo)stopSaldo();stopSaldo=null;$('pmiSaldo').textContent='Belum terbaca';$('pmiJam').textContent='';toggle.textContent=u?'Putuskan PMI Expedisi':'🔗 Sambungkan PMI Expedisi';
   if(!u){info.textContent='';return show()}
   form.hidden=true;
   let since=get('safaSejak',0);
   if(!since){since=new Date().setHours(0,0,0,0);localStorage.setItem('safaSejak',since)}
   stopSaldo=firebase.firestore().collection('cfg').doc('saldoSafa').onSnapshot(d=>{const x=d.data();if(!x)return;$('pmiSaldo').textContent=rp(+x.v||0);localStorage.setItem('safaSaldoPMI',JSON.stringify(+x.v||0));render();$('pmiJam').textContent='Diperbarui '+new Date(x.ts).toLocaleString('id-ID')},e=>$('pmiSaldo').textContent='Gagal dimuat');
+  stopTani=firebase.firestore().collection('tani_tx').where('ts','>=',since).onSnapshot(s=>{
+   taniList=s.docs.map(d=>{const x=d.data(),m=x.jenis==='in';return{id:'tani-'+d.id,jenis:x.jenis,ts:x.ts,tgl:/^\d{4}-\d\d-\d\d$/.test(x.tanggal)?x.tanggal:new Date(x.ts).toLocaleDateString('sv'),yed:(m?-1:1)*(+x.jumlah||0),ket:x.ket||'',name:m?'PEMASUKAN TANI SaFa':'Operasional TANI SaFa'}}).filter(p=>(p.jenis==='op'||p.jenis==='in')&&p.yed);show();
+  },e=>info.textContent='Tani gagal dimuat: '+e.code);
   stop=firebase.firestore().collection('bayarT').where('ts','>=',since).onSnapshot(s=>{
    pending=s.docs.map(d=>{const x=d.data();return{id:d.id,ts:x.ts,tgl:String(x.tgl),yed:+x.yed||0,nmp:x.nmp||''}}).filter(p=>p.yed>0&&/^\d{4}-\d\d-\d\d$/.test(p.tgl));show();
   },e=>info.textContent='PMI gagal dimuat: '+e.code);
@@ -242,7 +245,9 @@ toggle.onclick=async()=>{
  try{await init();if(user)await firebase.auth().signOut();else form.hidden=!form.hidden;localStorage.setItem('safaPMI','1')}catch(e){fail(e)}
 };
 login.onclick=async()=>{try{await init();await firebase.auth().signInWithEmailAndPassword(email.value.trim(),pass.value);pass.value=''}catch(e){fail(e)}};
-const old=render;render=function(){old();show()};
+let sent;const kirim=()=>{const pmi=get('safaSaldoPMI',null);if(!user||!ready||pmi===null)return;
+ const v=Object.values(months).flat().reduce((t,x)=>t+(x.top?x.n:-x.n),pmi);if(v===sent)return;sent=v;firebase.firestore().collection('cfg').doc('totalSafa').set({v,ts:Date.now()}).catch(()=>sent=null)};
+const old=render;render=function(){old();show();kirim()};
 if(get('safaPMI',0))init().catch(fail);
 })();
 </script>
