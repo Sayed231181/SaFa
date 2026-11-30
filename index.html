@@ -26,14 +26,14 @@ table{width:100%;border-collapse:collapse;margin-top:8px;font-size:14px}th,td{bo
 <div class="row"><select id="sumber" aria-label="Sumber dana"><option value="bsi">Dari REK BSI</option><option value="cash">Dari REK CASH</option></select></div>
 <div class="row"><button id="save" style="flex:1">Simpan pengeluaran</button></div><div id="msg" role="status">Memuat data…</div></section>
 <table><thead><tr><th>Tanggal</th><th>Transaksi</th><th class="n">Jumlah</th><th>✕</th></tr></thead><tbody id="rows"></tbody><tfoot><tr><th colspan="2">Total</th><th class="n" id="foot"></th><th></th></tr></tfoot></table>
-<p style="font-size:13px;opacity:.7">Versi 14</p></main><script>
+<p style="font-size:13px;opacity:.7">Versi 15</p></main><script>
 const $=i=>document.getElementById(i),rp=n=>(n<0?'-':'')+'Rp'+Math.abs(n).toLocaleString('id-ID'),say=t=>$('msg').textContent=t;
 const now=new Date(),names='Januari Februari Maret April Mei Juni Juli Agustus September Oktober November Desember'.split(' ');
 names.forEach((n,i)=>$('bln').add(new Option(n,i+1)));for(let y=2025;y<=2040;y++)$('thn').add(new Option(y,y));
 $('bln').value=now.getMonth()+1;$('thn').value=now.getFullYear();
 let months={},col=null,ready=false;
 const key=(y,m)=>'m-'+y+'-'+String(m).padStart(2,'0');
-const akun=x=>x.acc==='cash'?'cash':'bsi';
+const akun=x=>x.sumber==='pmi'||(x.src&&!x.src.startsWith('tani-'))?'pmi':x.acc==='cash'?'cash':'bsi';
 function render(){
  const all=Object.values(months).flat(),cur=months[key($('thn').value,$('bln').value)]||[];
  const sum=a=>a.reduce((s,x)=>s+x.n,0),out=cur.filter(x=>!x.top);
@@ -208,7 +208,7 @@ function show(){
   const card=el('div'),row=el('div'),yes=el('button','Setujui BSI'),yesC=el('button','Setujui Cash'),no=el('button','Tolak');
   const name=p.name||'Hak Yed'+(p.nmp?' - '+p.nmp:'');
   card.className='sum';card.style.display='block';row.className='row';no.style.background='#a4232b';
-  card.append(el('div',p.tgl.split('-').reverse().join('/')+' · '+name+(p.ket?' ('+p.ket+')':'')+' · '+rp(Math.abs(p.yed))),row);if(p.name){yes.textContent='Setujui';row.append(yes,no)}else row.append(yes,yesC,no);list.append(card);
+  card.append(el('b',p.name?'🔔 Notifikasi Tani SaFa · memotong/menambah saldo BSI':'🔔 Notifikasi PMI Expedisi · saldo PMI'),el('div',p.tgl.split('-').reverse().join('/')+' · '+name+(p.ket?' ('+p.ket+')':'')+' · '+rp(Math.abs(p.yed))),row);yes.textContent='Setujui';row.append(yes,no);card.style.display='block';card.style.background=p.name?'#0f4d24':'#103a6b';card.style.padding='10px';card.style.marginTop='8px';list.append(card);
   const setuju=async acc=>{
    if(done(p.id))return show();yes.disabled=yesC.disabled=true;
    const item={id:p.ts+'-pmi-'+p.id,src:p.id,d:p.tgl,t:name,n:p.yed,top:false,acc,sumber:p.name?'tani':'pmi'};
@@ -216,7 +216,7 @@ function show(){
    if(await change(p.tgl,a=>[...a,item])){mark(p.id);say('Disetujui dan dicatat.')}
    show();
   };
-  yes.onclick=()=>setuju('bsi');yesC.onclick=()=>setuju('cash');
+  yes.onclick=()=>setuju(p.name?'bsi':'pmi');yesC.onclick=()=>setuju('cash');
   no.onclick=()=>{if(no.textContent==='Tolak'){no.textContent='Yakin tolak?';return}localStorage.setItem('safaTolak',JSON.stringify([...get('safaTolak',[]),p.id]));show()};
  });
 }
