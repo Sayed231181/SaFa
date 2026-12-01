@@ -26,13 +26,14 @@ table{width:100%;border-collapse:collapse;margin-top:8px;font-size:14px}th,td{bo
 <div class="row"><select id="sumber" aria-label="Sumber dana"><option value="bsi">Dari REK BSI</option><option value="cash">Dari REK CASH</option><option value="pmi">Dari SALDO REK PMI EXP</option></select></div>
 <div class="row"><button id="save" style="flex:1">Simpan pengeluaran</button></div><div id="msg" role="status">Memuat data…</div></section>
 <table><thead><tr><th>Tanggal</th><th>Transaksi</th><th class="n">Jumlah</th><th>Aksi</th></tr></thead><tbody id="rows"></tbody><tfoot><tr><th colspan="2">Total</th><th class="n" id="foot"></th><th></th></tr></tfoot></table>
-<p style="font-size:13px;opacity:.7">Versi 17</p></main><script>
+<p style="font-size:13px;opacity:.7">Versi 18</p></main><script>
 const $=i=>document.getElementById(i),rp=n=>(n<0?'-':'')+'Rp'+Math.abs(n).toLocaleString('id-ID'),say=t=>$('msg').textContent=t;
 const now=new Date(),names='Januari Februari Maret April Mei Juni Juli Agustus September Oktober November Desember'.split(' ');
 names.forEach((n,i)=>$('bln').add(new Option(n,i+1)));for(let y=2025;y<=2040;y++)$('thn').add(new Option(y,y));
 $('bln').value=now.getMonth()+1;$('thn').value=now.getFullYear();
 let months={},col=null,ready=false;
 const key=(y,m)=>'m-'+y+'-'+String(m).padStart(2,'0');
+const hapusItem=async x=>{if(window.hapusPMI&&(await window.hapusPMI(x))===false)return;change(x.d,a=>a.filter(i=>i.id!==x.id))};
 const akun=x=>x.sumber==='pmi'||(x.src&&!x.src.startsWith('tani-'))?'pmi':x.acc==='cash'?'cash':'bsi';
 function render(){
  const all=Object.values(months).flat(),cur=months[key($('thn').value,$('bln').value)]||[];
@@ -43,7 +44,7 @@ function render(){
  $('catatan').textContent=pmi===null?'Belum termasuk saldo PMI':'PMI + BSI + cash';
  $('total').textContent=$('foot').textContent=rp(sum(out));
  $('rows').textContent='';$('tops').textContent='';
- const del=x=>{const b=document.createElement('button');b.textContent='✕';b.setAttribute('aria-label','Hapus');b.style.background='#a4232b';b.onclick=()=>{if(b.textContent==='✕'){b.textContent='Yakin?';return}change(x.d,a=>a.filter(i=>i.id!==x.id))};return b};
+ const del=x=>{const b=document.createElement('button');b.textContent='✕';b.setAttribute('aria-label','Hapus');b.style.background='#a4232b';b.onclick=()=>{if(b.textContent==='✕'){b.textContent='Yakin?';return}hapusItem(x)};return b};
  const date=d=>d.split('-').reverse().join('/');
  out.sort((a,b)=>b.d.localeCompare(a.d)||parseInt(b.id)-parseInt(a.id)).forEach(x=>{const r=$('rows').insertRow();[date(x.d),x.t+' ('+akun(x).toUpperCase()+')',rp(x.n)].forEach((v,i)=>{const c=r.insertCell();c.textContent=v;if(i===2)c.className='n'});const aksi=r.insertCell(),ed=document.createElement('button');ed.textContent='✎';ed.setAttribute('aria-label','Edit');ed.style.cssText='display:block;margin-bottom:6px';
   ed.onclick=async()=>{const t=prompt('Nama transaksi',x.t);if(t===null)return;const j=prompt('Jumlah (Rp)',Math.abs(x.n).toLocaleString('id-ID'));if(j===null)return;const n=num(j);if(!t.trim()||!n){say('Nama dan jumlah harus diisi.');return}
@@ -302,6 +303,20 @@ $('save').onclick=async()=>{
   if(await change(tgl,l=>[...l,{id:ts+'-pmi-'+id,src:id,d:tgl,t,n,top:false,acc:'pmi',sumber:'pmi'}])){$('teks').value=$('ket').value=$('jml').value='';say('Tersimpan di SaFa dan PMI Expedisi.')}
  }catch(e){say('Gagal menyimpan ke PMI: '+(e.code||e.message))}
  $('save').disabled=false;
+};
+window.hapusPMI=async x=>{
+ if(!(x.sumber==='pmi'&&x.src&&!x.t.startsWith('Hak Yed')))return true;
+ if(!user||!navigator.onLine){say('Hapus dibatalkan: perlu internet dan PMI tersambung agar saldo PMI ikut dikembalikan.');return false}
+ try{
+  const fs=firebase.firestore(),r=fs.collection('bayarT').doc(x.src),d=await r.get();
+  if(!d.exists)return true;
+  const v=d.data();
+  if(+v.jml!==x.n||v.pt!=='trx')return true;
+  if(!confirm('Hapus juga pembayaran ini di PMI Expedisi dan kembalikan saldo PMI Rp'+x.n.toLocaleString('id-ID')+'?'))return false;
+  const b=fs.batch();b.delete(r);
+  if(get('safaSaldoPMI',null)!==null)b.set(fs.collection('cfg').doc('saldoSafa'),{v:firebase.firestore.FieldValue.increment(x.n),ts:Date.now()},{merge:true});
+  await b.commit();return true;
+ }catch(e){say('Gagal menghapus di PMI: '+(e.code||e.message));return false}
 };
 let sent;const kirim=()=>{const pmi=get('safaSaldoPMI',null);if(!user||!ready||!synced||pmi===null)return;
  const v=Object.values(months).flat().reduce((t,x)=>t+(x.top?x.n:-x.n),pmi);if(v===sent)return;sent=v;firebase.firestore().collection('cfg').doc('totalSafa').set({v,ts:Date.now()}).catch(()=>sent=null)};
