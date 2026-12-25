@@ -26,7 +26,14 @@ table{width:100%;border-collapse:collapse;margin-top:8px;font-size:14px}th,td{bo
 <div class="row"><select id="sumber" aria-label="Sumber dana"><option value="bsi">Dari REK BSI</option><option value="cash">Dari REK CASH</option><option value="pmi">Dari SALDO REK PMI EXP</option></select></div>
 <div class="row"><button id="save" style="flex:1">Simpan pengeluaran</button></div><div id="msg" role="status">Memuat data…</div></section>
 <table><thead><tr><th>Tanggal</th><th>Transaksi</th><th class="n">Jumlah</th><th>Aksi</th></tr></thead><tbody id="rows"></tbody><tfoot><tr><th colspan="2">Total</th><th class="n" id="foot"></th><th></th></tr></tfoot></table>
-<p style="font-size:13px;opacity:.7">Versi 19</p></main><script>
+<div class="row" id="tabs"><button id="tL">Laporan</button><button id="tE" style="background:#6b5300">EMAS</button></div>
+<section id="emas" hidden><h2>EMAS</h2>
+<div class="kol"><div class="sum">Saldo beli emas<b id="eBg"></b></div><div class="sum">Uang (Rp)<b id="eBr"></b></div><div class="sum">Saldo jual emas<b id="eJg"></b></div><div class="sum">Harga (Rp)<b id="eJr"></b></div><div class="sum penuh">Emas tersisa<b id="eSisa"></b></div></div>
+<div class="row"><select id="eJenis"><option value="beli">BELI EMAS</option><option value="jual">JUAL EMAS</option></select><input id="eTgl" type="date"></div>
+<div class="row"><input id="eGr" inputmode="decimal" placeholder="Jumlah emas (gr)"><input id="eHg" inputmode="numeric" placeholder="Harga per gram (Rp)"></div>
+<div class="sum">Total harga <b id="eTot">Rp0</b></div><div class="row"><button id="eSave">Simpan transaksi emas</button></div><div id="eMsg" style="min-height:1.4em;color:#c2ab5c"></div>
+<table><thead><tr><th>Tanggal</th><th>Jenis</th><th class="n">Gram</th><th class="n">Harga/gr</th><th class="n">Total</th><th>✕</th></tr></thead><tbody id="eRows"></tbody></table></section>
+<p style="font-size:13px;opacity:.7">Versi 20</p></main><script>
 const $=i=>document.getElementById(i),rp=n=>(n<0?'-':'')+'Rp'+Math.abs(n).toLocaleString('id-ID'),say=t=>$('msg').textContent=t;
 const now=new Date(),names='Januari Februari Maret April Mei Juni Juli Agustus September Oktober November Desember'.split(' ');
 names.forEach((n,i)=>$('bln').add(new Option(n,i+1)));for(let y=2025;y<=2040;y++)$('thn').add(new Option(y,y));
@@ -238,7 +245,7 @@ async function init(){
  fb=firebase.apps[0]||firebase.initializeApp(FC);
  try{await firebase.firestore().enablePersistence()}catch(e){}
  firebase.auth().onAuthStateChanged(u=>{
-  user=u;if(stopSync)stopSync();stopSync=null;synced=false;if(col===adapter)col=null;lampu.textContent='';utama.hidden=true;if(u)startSync();if(stopST)stopST();stopST=null;$('taniSaldo').textContent='Belum terbaca';$('taniJam').textContent='';if(stopTani)stopTani();stopTani=null;taniList=[];if(stop)stop();stop=null;pending=[];if(stopSaldo)stopSaldo();stopSaldo=null;$('pmiSaldo').textContent='Belum terbaca';$('pmiJam').textContent='';toggle.textContent=u?'Putuskan PMI Expedisi':'🔗 Sambungkan PMI Expedisi';
+  user=u;if(stopSync)stopSync();stopSync=null;synced=false;if(col===adapter)col=null;lampu.textContent='';utama.hidden=true;if(u){startSync();startEmas()}else if(stopE){stopE();stopE=null}if(stopST)stopST();stopST=null;$('taniSaldo').textContent='Belum terbaca';$('taniJam').textContent='';if(stopTani)stopTani();stopTani=null;taniList=[];if(stop)stop();stop=null;pending=[];if(stopSaldo)stopSaldo();stopSaldo=null;$('pmiSaldo').textContent='Belum terbaca';$('pmiJam').textContent='';toggle.textContent=u?'Putuskan PMI Expedisi':'🔗 Sambungkan PMI Expedisi';
   if(!u){info.textContent='';return show()}
   form.hidden=true;
   let since=get('safaSejak',0);
@@ -325,6 +332,50 @@ window.hapusPMI=async x=>{
   await b.commit();return true;
  }catch(e){say('Gagal menghapus di PMI: '+(e.code||e.message));return false}
 };
+
+const ES={};let emas=get('safaEmas',{}),stopE=null;
+const gr=n=>(Math.round(n*1000)/1000).toLocaleString('id-ID',{maximumFractionDigits:3})+' gr';
+const hari=()=>new Date().toLocaleDateString('sv');
+const eNum=s=>parseFloat(String(s).replace(/\./g,'').replace(',','.'))||0;
+const eRef=()=>firebase.firestore().collection('cfg').doc('safaEmas');
+function eWrite(id,v){localStorage.setItem('safaEmas',JSON.stringify(emas));if(user&&synced)eRef().set({items:{[id]:v===null?firebase.firestore.FieldValue.delete():v}},{merge:true}).catch(e=>$('eMsg').textContent='Sinkron emas gagal: '+(e.code||e.message))}
+function eRender(){
+ const L=Object.values(emas),s=(j,k)=>L.filter(x=>x.j===j).reduce((t,x)=>t+x[k],0);
+ $('eBg').textContent=gr(s('beli','gr'));$('eBr').textContent=rp(s('beli','n'));$('eJg').textContent=gr(s('jual','gr'));$('eJr').textContent=rp(s('jual','n'));
+ $('eSisa').textContent=gr(s('beli','gr')-s('jual','gr'));
+ $('eRows').textContent='';
+ L.sort((p,q)=>q.d.localeCompare(p.d)||parseInt(q.id)-parseInt(p.id)).forEach(x=>{
+  const r=$('eRows').insertRow();[x.d.split('-').reverse().join('/'),x.j==='beli'?'BELI':'JUAL',gr(x.gr),rp(x.hg),rp(x.n)].forEach((v,i)=>{const c=r.insertCell();c.textContent=v;if(i>1)c.className='n'});
+  r.cells[1].style.color=x.j==='beli'?'#6dff95':'#ff9d2e';
+  const b=el('button','✕');b.style.background='#a4232b';b.onclick=()=>{if(b.textContent==='✕'){b.textContent='Yakin?';return}delete emas[x.id];eWrite(x.id,null);eRender()};r.insertCell().append(b);
+ });
+ if(!L.length){const c=$('eRows').insertRow().insertCell();c.colSpan=6;c.textContent='Belum ada transaksi emas.'}
+}
+const eHit=()=>$('eTot').textContent=rp(Math.round(eNum($('eGr').value)*num($('eHg').value)));
+$('eGr').oninput=eHit;
+$('eHg').oninput=e=>{const v=e.target.value.replace(/\D/g,'');e.target.value=v?Number(v).toLocaleString('id-ID'):'';eHit()};
+$('eTgl').value=hari();
+$('eSave').onclick=()=>{
+ const g=eNum($('eGr').value),h=num($('eHg').value);
+ if(!g||!h||!$('eTgl').value){$('eMsg').textContent='Isi tanggal, jumlah emas, dan harga per gram.';return}
+ const id=Date.now()+'e'+Math.floor(Math.random()*1e4),x={id,d:$('eTgl').value,j:$('eJenis').value,gr:g,hg:h,n:Math.round(g*h)};
+ emas[id]=x;eWrite(id,x);$('eGr').value=$('eHg').value='';eHit();$('eMsg').textContent='Tersimpan.';eRender();
+};
+function tab(e){
+ const main=document.querySelector('main'),keep=[main.querySelector('header'),$('tabs'),$('emas'),main.querySelector('p')];
+ [...main.children].forEach(c=>{if(!keep.includes(c))c.hidden=e});$('emas').hidden=!e;
+ $('tL').style.background=e?'#0c4a23':'#13813a';$('tE').style.background=e?'#a07c00':'#6b5300';if(e)eRender();
+}
+document.querySelector('header').after($('tabs'));
+$('tL').onclick=()=>tab(false);$('tE').onclick=()=>tab(true);
+function startEmas(){
+ if(stopE)stopE();
+ stopE=eRef().onSnapshot(d=>{
+  if(!d.exists){if(!d.metadata.fromCache&&Object.keys(emas).length)eRef().set({items:emas},{merge:true});return}
+  emas={...(d.data().items||{})};localStorage.setItem('safaEmas',JSON.stringify(emas));eRender();
+ },e=>$('eMsg').textContent='Sinkron emas gagal: '+(e.code||e.message));
+}
+eRender();
 let sent;const kirim=()=>{const pmi=get('safaSaldoPMI',null);if(!user||!ready||!synced||pmi===null)return;
  const v=Object.values(months).flat().reduce((t,x)=>t+(x.top?x.n:-x.n),pmi);if(v===sent)return;sent=v;firebase.firestore().collection('cfg').doc('totalSafa').set({v,ts:Date.now()}).catch(()=>sent=null)};
 const old=render;render=function(){old();show();tanda();kirim()};
