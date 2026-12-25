@@ -28,12 +28,13 @@ table{width:100%;border-collapse:collapse;margin-top:8px;font-size:14px}th,td{bo
 <table><thead><tr><th>Tanggal</th><th>Transaksi</th><th class="n">Jumlah</th><th>Aksi</th></tr></thead><tbody id="rows"></tbody><tfoot><tr><th colspan="2">Total</th><th class="n" id="foot"></th><th></th></tr></tfoot></table>
 <div class="row" id="tabs"><button id="tL">Laporan</button><button id="tE" style="background:#6b5300">EMAS</button></div>
 <section id="emas" hidden><h2>EMAS</h2>
-<div class="kol"><div class="sum">Saldo beli emas<b id="eBg"></b></div><div class="sum">Uang (Rp)<b id="eBr"></b></div><div class="sum">Saldo jual emas<b id="eJg"></b></div><div class="sum">Harga (Rp)<b id="eJr"></b></div><div class="sum penuh">Emas tersisa<b id="eSisa"></b></div></div>
+<div class="kol"><div class="sum">Saldo beli emas<b id="eBg"></b></div><div class="sum">Uang (Rp)<b id="eBr"></b></div><div class="sum">Saldo jual emas<b id="eJg"></b></div><div class="sum">Harga (Rp)<b id="eJr"></b></div><div class="sum">SALDO EMAS<b id="eSisa"></b></div><div class="sum">SALDO UANG<b id="eNilai"></b><small id="eHari"></small></div></div>
+<label for="eHariIni">Harga emas hari ini per gram (Rp)</label><div class="row"><input id="eHariIni" inputmode="numeric" placeholder="contoh: 2.500.000"><button id="eHariBtn">Simpan harga</button></div>
 <div class="row"><select id="eJenis"><option value="beli">BELI EMAS</option><option value="jual">JUAL EMAS</option></select><input id="eTgl" type="date"></div>
 <div class="row"><input id="eGr" inputmode="decimal" placeholder="Jumlah emas (gr)"><input id="eHg" inputmode="numeric" placeholder="Harga per gram (Rp)"></div>
 <div class="sum">Total harga <b id="eTot">Rp0</b></div><div class="row"><button id="eSave">Simpan transaksi emas</button></div><div id="eMsg" style="min-height:1.4em;color:#c2ab5c"></div>
 <table><thead><tr><th>Tanggal</th><th>Jenis</th><th class="n">Gram</th><th class="n">Harga/gr</th><th class="n">Total</th><th>✕</th></tr></thead><tbody id="eRows"></tbody></table></section>
-<p style="font-size:13px;opacity:.7">Versi 20</p></main><script>
+<p style="font-size:13px;opacity:.7">Versi 21</p></main><script>
 const $=i=>document.getElementById(i),rp=n=>(n<0?'-':'')+'Rp'+Math.abs(n).toLocaleString('id-ID'),say=t=>$('msg').textContent=t;
 const now=new Date(),names='Januari Februari Maret April Mei Juni Juli Agustus September Oktober November Desember'.split(' ');
 names.forEach((n,i)=>$('bln').add(new Option(n,i+1)));for(let y=2025;y<=2040;y++)$('thn').add(new Option(y,y));
@@ -333,7 +334,7 @@ window.hapusPMI=async x=>{
  }catch(e){say('Gagal menghapus di PMI: '+(e.code||e.message));return false}
 };
 
-const ES={};let emas=get('safaEmas',{}),stopE=null;
+const ES={};let emasHarga=get('safaEmasHarga',null),emas=get('safaEmas',{}),stopE=null;
 const gr=n=>(Math.round(n*1000)/1000).toLocaleString('id-ID',{maximumFractionDigits:3})+' gr';
 const hari=()=>new Date().toLocaleDateString('sv');
 const eNum=s=>parseFloat(String(s).replace(/\./g,'').replace(',','.'))||0;
@@ -342,7 +343,9 @@ function eWrite(id,v){localStorage.setItem('safaEmas',JSON.stringify(emas));if(u
 function eRender(){
  const L=Object.values(emas),s=(j,k)=>L.filter(x=>x.j===j).reduce((t,x)=>t+x[k],0);
  $('eBg').textContent=gr(s('beli','gr'));$('eBr').textContent=rp(s('beli','n'));$('eJg').textContent=gr(s('jual','gr'));$('eJr').textContent=rp(s('jual','n'));
- $('eSisa').textContent=gr(s('beli','gr')-s('jual','gr'));
+ const sisa=s('beli','gr')-s('jual','gr');$('eSisa').textContent=gr(sisa);
+ $('eNilai').textContent=emasHarga?rp(Math.round(sisa*emasHarga.v)):'Isi harga hari ini';
+ $('eHari').textContent=emasHarga?gr(sisa)+' × '+rp(emasHarga.v)+'/gr ('+emasHarga.d.split('-').reverse().join('/')+')':'';
  $('eRows').textContent='';
  L.sort((p,q)=>q.d.localeCompare(p.d)||parseInt(q.id)-parseInt(p.id)).forEach(x=>{
   const r=$('eRows').insertRow();[x.d.split('-').reverse().join('/'),x.j==='beli'?'BELI':'JUAL',gr(x.gr),rp(x.hg),rp(x.n)].forEach((v,i)=>{const c=r.insertCell();c.textContent=v;if(i>1)c.className='n'});
@@ -355,6 +358,10 @@ const eHit=()=>$('eTot').textContent=rp(Math.round(eNum($('eGr').value)*num($('e
 $('eGr').oninput=eHit;
 $('eHg').oninput=e=>{const v=e.target.value.replace(/\D/g,'');e.target.value=v?Number(v).toLocaleString('id-ID'):'';eHit()};
 $('eTgl').value=hari();
+$('eHariIni').oninput=e=>{const v=e.target.value.replace(/\D/g,'');e.target.value=v?Number(v).toLocaleString('id-ID'):''};
+$('eHariBtn').onclick=()=>{const v=num($('eHariIni').value);if(!v){$('eMsg').textContent='Isi harga emas per gram dulu.';return}
+ emasHarga={v,d:hari()};localStorage.setItem('safaEmasHarga',JSON.stringify(emasHarga));$('eHariIni').value='';$('eMsg').textContent='Harga hari ini disimpan.';
+ if(user&&synced)eRef().set({harga:emasHarga},{merge:true}).catch(e=>$('eMsg').textContent='Sinkron harga gagal: '+(e.code||e.message));eRender()};
 $('eSave').onclick=()=>{
  const g=eNum($('eGr').value),h=num($('eHg').value);
  if(!g||!h||!$('eTgl').value){$('eMsg').textContent='Isi tanggal, jumlah emas, dan harga per gram.';return}
@@ -371,8 +378,8 @@ $('tL').onclick=()=>tab(false);$('tE').onclick=()=>tab(true);
 function startEmas(){
  if(stopE)stopE();
  stopE=eRef().onSnapshot(d=>{
-  if(!d.exists){if(!d.metadata.fromCache&&Object.keys(emas).length)eRef().set({items:emas},{merge:true});return}
-  emas={...(d.data().items||{})};localStorage.setItem('safaEmas',JSON.stringify(emas));eRender();
+  if(!d.exists){if(!d.metadata.fromCache&&(Object.keys(emas).length||emasHarga))eRef().set({items:emas,...(emasHarga?{harga:emasHarga}:{})},{merge:true});return}
+  emas={...(d.data().items||{})};if(d.data().harga){emasHarga=d.data().harga;localStorage.setItem('safaEmasHarga',JSON.stringify(emasHarga))}localStorage.setItem('safaEmas',JSON.stringify(emas));eRender();
  },e=>$('eMsg').textContent='Sinkron emas gagal: '+(e.code||e.message));
 }
 eRender();
